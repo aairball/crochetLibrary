@@ -50,6 +50,8 @@ details summary{cursor:pointer;color:var(--mute)}
 .grp{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 #lb{position:fixed;inset:0;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50;cursor:zoom-out}
 #lb img{max-width:100%;max-height:100%;border-radius:8px}
+.chk{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px;margin-top:12px}
+.chk input{width:auto}
 </style>
 </head>
 <body>
@@ -74,6 +76,8 @@ details summary{cursor:pointer;color:var(--mute)}
     <input id="photo" type="file" accept="image/*">
     <div class="preview" id="prev" hidden><img id="prevImg" alt="Photo preview"><button class="link" id="prevX" type="button">Remove photo</button></div>
     <input id="pick" type="file" accept="image/*" hidden>
+    <label class="chk"><input type="checkbox" id="auto" checked> Look for a preview image automatically</label>
+    <p class="small">YouTube thumbnails come straight from the link. For other sites, the link is sent to microlink.io to find a preview image. Your own photo always replaces it.</p>
     <p class="err" id="err" role="alert"></p>
     <button class="primary" id="add">Save pattern</button>
   </section>
@@ -161,6 +165,35 @@ details summary{cursor:pointer;color:var(--mute)}
   }
   function clearPending(){pending=""; $("photo").value=""; $("prev").hidden=true; $("prevImg").removeAttribute("src")}
 
+  function autoOn(){try{return localStorage.getItem("crochet-auto")!=="0"}catch(e){return true}}
+  function ytId(u){
+    try{
+      var x=new URL(u), h=x.hostname.replace(/^www\.|^m\./,""), p=x.pathname.split("/"), id="";
+      if(h==="youtu.be") id=p[1];
+      else if(h==="youtube.com"||h==="music.youtube.com") id=x.searchParams.get("v")||((/^(shorts|embed|live)$/.test(p[1]))?p[2]:"");
+      return /^[\w-]{6,15}$/.test(id||"")?id:"";
+    }catch(e){return ""}
+  }
+  function fetchPreview(u,cb){
+    var done=false, fin=function(v){if(!done){done=true; cb(v)}};
+    setTimeout(function(){fin("")},9000);
+    try{
+      fetch("https://api.microlink.io/?url="+encodeURIComponent(u))
+        .then(function(r){return r.json()})
+        .then(function(j){var t=j&&j.data&&j.data.image&&j.data.image.url; fin(typeof t==="string"&&/^https:\/\//.test(t)?t:"")})
+        .catch(function(){fin("")});
+    }catch(e){fin("")}
+  }
+  function lookup(i,force,done){
+    if(imgs[i.id]||i.thumb||(!force&&!autoOn())){if(done)done(!!(imgs[i.id]||i.thumb)); return}
+    var y=ytId(i.url);
+    if(y){i.thumb="https://i.ytimg.com/vi/"+y+"/hqdefault.jpg"; save(); render(); if(done)done(true); return}
+    fetchPreview(i.url,function(t){
+      if(t&&!imgs[i.id]&&!i.thumb){i.thumb=t; save(); render()}
+      if(done)done(!!t);
+    });
+  }
+
   function renderBars(){
     var sb=$("statusBar"); sb.textContent="";
     [["all","All"],["want","Want to make"],["doing","In progress"],["done","Finished"]].forEach(function(p){
@@ -193,9 +226,11 @@ details summary{cursor:pointer;color:var(--mute)}
     }
     shown.forEach(function(i){
       var card=el("article","panel item");
-      if(imgs[i.id]){
-        var pic=el("img","thumb"); pic.src=imgs[i.id]; pic.alt=(i.title||host(i.url))+" photo";
-        pic.onclick=function(){$("lbImg").src=imgs[i.id]; $("lb").hidden=false};
+      var src=imgs[i.id]||i.thumb;
+      if(src){
+        var pic=el("img","thumb"); pic.src=src; pic.alt=(i.title||host(i.url))+" photo";
+        pic.onclick=function(){$("lbImg").src=src; $("lb").hidden=false};
+        if(!imgs[i.id]) pic.onerror=function(){pic.remove()};
         card.appendChild(pic);
       }
       var h=el("h3"); var a=el("a",null,i.title||host(i.url));
@@ -217,10 +252,12 @@ details summary{cursor:pointer;color:var(--mute)}
         items=items.filter(function(x){return x.id!==i.id}); delImg(i.id); save(); render();
       };
       var grp=el("div","grp"); grp.appendChild(sel);
-      var pb=el("button","link",imgs[i.id]?"Change photo":"Add photo");
+      var pb=el("button","link",imgs[i.id]?"Change my photo":"Add my photo");
       pb.onclick=function(){pickFor=i.id; $("pick").click()};
       grp.appendChild(pb);
-      if(imgs[i.id]){var rb=el("button","link","Remove photo"); rb.onclick=function(){delImg(i.id); render()}; grp.appendChild(rb)}
+      if(imgs[i.id]){var rb=el("button","link","Remove my photo"); rb.onclick=function(){delImg(i.id); render()}; grp.appendChild(rb)}
+      else if(i.thumb){var xb=el("button","link","Remove image"); xb.onclick=function(){i.thumb=""; save(); render()}; grp.appendChild(xb)}
+      else{var fb=el("button","link","Find image"); fb.onclick=function(){fb.textContent="Looking…"; lookup(i,true,function(ok){if(!ok)fb.textContent="No image found"})}; grp.appendChild(fb)}
       foot.appendChild(grp); foot.appendChild(del); card.appendChild(foot);
       list.appendChild(card);
     });
@@ -237,6 +274,7 @@ details summary{cursor:pointer;color:var(--mute)}
       title:$("title").value.trim(),tags:parseTags($("tags").value),status:$("status").value,
       notes:$("notes").value.trim(),added:Date.now()});
     save();
+    if(!pending) lookup(items[0],false);
     ["url","title","tags","notes"].forEach(function(id){$(id).value=""});
     clearPending();
     render();
@@ -254,7 +292,7 @@ details summary{cursor:pointer;color:var(--mute)}
         var u=normUrl(i&&i.url); if(!u||have[u]) return; have[u]=1; n++;
         var nid=String(i.id||Date.now()+Math.random());
         if(typeof i.img==="string"&&i.img.indexOf("data:image/")===0) setImg(nid,i.img);
-        items.push({id:nid,url:u,title:String(i.title||""),
+        items.push({id:nid,url:u,thumb:(typeof i.thumb==="string"&&/^https:\/\//.test(i.thumb))?i.thumb:"",title:String(i.title||""),
           tags:Array.isArray(i.tags)?i.tags.map(String):[],status:LABEL[i.status]?i.status:"want",
           notes:String(i.notes||""),added:+i.added||Date.now()});
       });
@@ -276,6 +314,8 @@ details summary{cursor:pointer;color:var(--mute)}
     shrink(f,function(d){if(d){setImg(id,d); render()}});
   };
   $("lb").onclick=function(){$("lb").hidden=true};
+  $("auto").checked=autoOn();
+  $("auto").onchange=function(){try{localStorage.setItem("crochet-auto",this.checked?"1":"0")}catch(e){}};
 
   load(); render();
   openDB(render);
