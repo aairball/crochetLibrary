@@ -52,12 +52,15 @@ details summary{cursor:pointer;color:var(--mute)}
 #lb img{max-width:100%;max-height:100%;border-radius:8px}
 .chk{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px;margin-top:12px}
 .chk input{width:auto}
+.sync{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:0 0 16px;font-size:14px;color:var(--mute)}
+.sync button{padding:6px 12px;font-size:14px}
 </style>
 </head>
 <body>
 <main>
   <h1>🧶 My Crochet Library</h1>
   <p class="sub">Save patterns you love and find them again later.</p>
+  <div class="sync"><span id="syncMsg">Saved on this device only.</span><button id="syncBtn" type="button">Connect Google Drive</button></div>
 
   <section class="panel">
     <label for="url">Pattern link</label>
@@ -114,6 +117,9 @@ details summary{cursor:pointer;color:var(--mute)}
     catch(e){memOnly=true}
   }
   function save(){
+    stamp();
+    try{localStorage.setItem("crochet-gone",JSON.stringify(gone))}catch(e){}
+    if(wantDrive){dirtyL=true; sched()}
     try{localStorage.setItem(KEY,JSON.stringify(items))}
     catch(e){memOnly=true; $("err").textContent="Couldn’t save on this device. Use Backup to keep a copy."}
   }
@@ -145,8 +151,8 @@ details summary{cursor:pointer;color:var(--mute)}
       r.onerror=function(){cb()};
     }catch(e){cb()}
   }
-  function setImg(id,data){imgs[id]=data; if(db){try{db.transaction("img","readwrite").objectStore("img").put(data,id)}catch(e){}}}
-  function delImg(id){delete imgs[id]; if(db){try{db.transaction("img","readwrite").objectStore("img").delete(id)}catch(e){}}}
+  function setImg(id,data){imgs[id]=data; dirtyI=true; sched(); if(db){try{db.transaction("img","readwrite").objectStore("img").put(data,id)}catch(e){}}}
+  function delImg(id){delete imgs[id]; dirtyI=true; sched(); if(db){try{db.transaction("img","readwrite").objectStore("img").delete(id)}catch(e){}}}
   function shrink(file,cb){
     var rd=new FileReader();
     rd.onload=function(){
@@ -249,7 +255,7 @@ details summary{cursor:pointer;color:var(--mute)}
       var del=el("button","link","Delete"); var armed=false;
       del.onclick=function(){
         if(!armed){armed=true; del.textContent="Tap again to delete"; setTimeout(function(){armed=false; del.textContent="Delete"},3000); return}
-        items=items.filter(function(x){return x.id!==i.id}); delImg(i.id); save(); render();
+        items=items.filter(function(x){return x.id!==i.id}); gone[i.id]=Date.now(); delImg(i.id); save(); render();
       };
       var grp=el("div","grp"); grp.appendChild(sel);
       var pb=el("button","link",imgs[i.id]?"Change my photo":"Add my photo");
@@ -317,8 +323,137 @@ details summary{cursor:pointer;color:var(--mute)}
   $("auto").checked=autoOn();
   $("auto").onchange=function(){try{localStorage.setItem("crochet-auto",this.checked?"1":"0")}catch(e){}};
 
-  load(); render();
-  openDB(render);
+  var CID="100538322022-lvgdldg2ado7fde0jh2aflacnj3j1d29.apps.googleusercontent.com";
+  var SCOPE="https://www.googleapis.com/auth/drive.appdata", API="https://www.googleapis.com/drive/v3/files", UP="https://www.googleapis.com/upload/drive/v3/files";
+  var LIB="crochet-library.json", IMGF="crochet-images.json";
+  var gone={}, snap={}, fileIds={}, token="", tokExp=0, tc=null, tcb=null, wantDrive=false, timer=null, dirtyL=false, dirtyI=false, busy=false;
+
+  function ui(msg,mode){
+    $("syncMsg").textContent=msg;
+    var b=$("syncBtn"); b.dataset.mode=mode;
+    b.textContent=mode==="on"?"Disconnect":mode==="retry"?"Sign in again":"Connect Google Drive";
+  }
+  function snapOf(i){return JSON.stringify(Object.assign({},i,{mod:0}))}
+  function resnap(){snap={}; items.forEach(function(i){snap[i.id]=snapOf(i)})}
+  function stamp(){items.forEach(function(i){var c=snapOf(i); if(snap[i.id]!==c){i.mod=Date.now(); snap[i.id]=c}})}
+  function clean(i){
+    return {id:String(i.id),url:normUrl(i.url),thumb:(typeof i.thumb==="string"&&/^https:\/\//.test(i.thumb))?i.thumb:"",
+      title:String(i.title||""),tags:Array.isArray(i.tags)?i.tags.map(String):[],status:LABEL[i.status]?i.status:"want",
+      notes:String(i.notes||""),added:+i.added||Date.now(),mod:+i.mod||0};
+  }
+  function merge(rem){
+    var rg=rem.gone||{};
+    Object.keys(rg).forEach(function(k){if(!gone[k]||rg[k]>gone[k]) gone[k]=rg[k]});
+    var map={}; items.forEach(function(i){map[i.id]=i});
+    (rem.items||[]).forEach(function(r){
+      if(!r||!r.id||!normUrl(r.url)) return;
+      var l=map[r.id];
+      if(!l||(+r.mod||0)>(+l.mod||0)) map[r.id]=clean(r);
+    });
+    items=Object.keys(map).filter(function(id){return !gone[id]||(map[id].mod||map[id].added||0)>gone[id]})
+      .map(function(id){return map[id]}).sort(function(a,b){return (b.added||0)-(a.added||0)});
+    Object.keys(gone).forEach(function(id){if(imgs[id]&&!items.some(function(i){return i.id===id})) delImg(id)});
+    resnap(); save();
+  }
+  function mergeImgs(r){
+    Object.keys(r).forEach(function(id){
+      if(!imgs[id]&&typeof r[id]==="string"&&r[id].indexOf("data:image/")===0&&items.some(function(i){return i.id===id})) setImg(id,r[id]);
+    });
+  }
+
+  function loadGIS(cb){
+    if(window.google&&google.accounts&&google.accounts.oauth2) return cb(true);
+    var s=document.createElement("script"); s.src="https://accounts.google.com/gsi/client";
+    s.onload=function(){cb(true)}; s.onerror=function(){cb(false)}; document.head.appendChild(s);
+  }
+  function getToken(inter,cb){
+    loadGIS(function(ok){
+      if(!ok) return cb(false,"load");
+      tcb=cb;
+      if(!tc) tc=google.accounts.oauth2.initTokenClient({client_id:CID,scope:SCOPE,
+        callback:function(r){var f=tcb; tcb=null; if(r&&r.access_token){token=r.access_token; tokExp=Date.now()+((+r.expires_in||3600)-60)*1000; if(f)f(true)}else if(f)f(false,"auth")},
+        error_callback:function(){var f=tcb; tcb=null; if(f)f(false,"auth")}});
+      try{tc.requestAccessToken({prompt:inter?"":"none"})}catch(e){tcb=null; cb(false,"auth")}
+    });
+  }
+  function ensure(inter,cb){if(token&&Date.now()<tokExp) return cb(true); getToken(inter,cb)}
+
+  function dReq(url,opt){
+    opt=opt||{}; opt.headers=Object.assign({Authorization:"Bearer "+token},opt.headers||{});
+    return fetch(url,opt).then(function(r){
+      if(r.status===401){token=""; throw new Error("auth")}
+      if(!r.ok) throw new Error("http"+r.status);
+      return r;
+    });
+  }
+  function dRead(name){
+    return dReq(API+"?spaces=appDataFolder&fields=files(id)&q="+encodeURIComponent("name='"+name+"'")).then(function(r){return r.json()}).then(function(j){
+      var f=j.files&&j.files[0];
+      if(!f){fileIds[name]=""; return null}
+      fileIds[name]=f.id;
+      return dReq(API+"/"+f.id+"?alt=media").then(function(r){return r.json()});
+    });
+  }
+  function dWrite(name,obj){
+    var body=JSON.stringify(obj), id=fileIds[name];
+    if(id) return dReq(UP+"/"+id+"?uploadType=media",{method:"PATCH",headers:{"Content-Type":"application/json"},body:body});
+    var b="crochet_"+Date.now();
+    var mp="--"+b+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+JSON.stringify({name:name,parents:["appDataFolder"]})+"\r\n--"+b+"\r\nContent-Type: application/json\r\n\r\n"+body+"\r\n--"+b+"--";
+    return dReq(UP+"?uploadType=multipart&fields=id",{method:"POST",headers:{"Content-Type":"multipart/related; boundary="+b},body:mp})
+      .then(function(r){return r.json()}).then(function(j){fileIds[name]=j.id});
+  }
+
+  function sched(){if(!wantDrive) return; clearTimeout(timer); timer=setTimeout(push,2500)}
+  function fail(e){
+    busy=false; dirtyL=true; dirtyI=true;
+    if(e&&e.message==="auth"){ui("Google sign-in expired. Sign in again to keep syncing.","retry"); return}
+    ui("Couldn’t reach Google Drive. Will retry soon.","on");
+    clearTimeout(timer); timer=setTimeout(push,30000);
+  }
+  function push(){
+    if(!wantDrive||busy) return;
+    if(!dirtyL&&!dirtyI) return;
+    busy=true;
+    ensure(false,function(ok){
+      if(!ok){busy=false; dirtyL=true; dirtyI=true; ui("Sign in to Google again to keep syncing.","retry"); return}
+      var p=Promise.resolve();
+      if(dirtyL){dirtyL=false; p=p.then(function(){return dWrite(LIB,{v:1,items:items,gone:gone})})}
+      if(dirtyI){dirtyI=false; p=p.then(function(){return dWrite(IMGF,{v:1,images:imgs})})}
+      p.then(function(){
+        busy=false;
+        ui("Synced with Google Drive at "+new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+".","on");
+        if(dirtyL||dirtyI) sched();
+      }).catch(fail);
+    });
+  }
+  function connect(inter){
+    ui("Connecting to Google…",wantDrive?"on":"off");
+    ensure(inter,function(ok,why){
+      if(!ok){
+        ui(why==="load"?"Couldn’t reach Google. Drive sync works on the web page version, with an internet connection.":"Not signed in to Google Drive.",wantDrive?"retry":"off");
+        return;
+      }
+      wantDrive=true; try{localStorage.setItem("crochet-drive","1")}catch(e){}
+      ui("Syncing…","on");
+      dRead(LIB).then(function(lib){if(lib) merge(lib); return dRead(IMGF)})
+        .then(function(im){if(im) mergeImgs(im.images||{}); dirtyL=true; dirtyI=true; render(); push()})
+        .catch(fail);
+    });
+  }
+  function disconnect(){
+    wantDrive=false; token=""; tokExp=0; clearTimeout(timer);
+    try{localStorage.removeItem("crochet-drive")}catch(e){}
+    ui("Saved on this device only.","off");
+  }
+  $("syncBtn").onclick=function(){if(this.dataset.mode==="on") disconnect(); else connect(true)};
+
+  try{gone=JSON.parse(localStorage.getItem("crochet-gone")||"{}")||{}}catch(e){gone={}}
+  load(); resnap(); render();
+  openDB(function(){
+    render();
+    var was=false; try{was=localStorage.getItem("crochet-drive")==="1"}catch(e){}
+    if(was){wantDrive=true; connect(false)}
+  });
 })();
 </script>
 </body>
