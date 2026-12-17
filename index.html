@@ -2,14 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>My Crochet Library</title>
-<meta name="claude:search" content="A free personal library for saving crochet pattern links. Add a URL with a title, tags and notes, then search, filter by tag or status, and track what you want to make, are making, or finished. Similar to a bookmarking or pattern-organizer app. Saves on the device you use.">
+<title>My Crafting Library</title>
+<meta name="claude:search" content="A free personal library for saving links to crafting projects such as crochet and knitting patterns or recipes. Add a link with a title, photo, tags and notes, then search, filter by tag or status, and switch between one and two column layouts. Choose a color scheme and optionally sync with Google Drive. Similar to a bookmarking or pinboard app.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Crafting Library">
+<meta name="theme-color" content="#f7f3fb">
 <style>
-:root{--bg:#fbf6f1;--card:#fff;--ink:#2d2a28;--mute:#7a716b;--line:#eadfd5;--accent:#c2587a;--accent-ink:#fff;--chip:#f6e6ec;--chipink:#8e3454;
+:root{--bg:#f7f3fb;--card:#fff;--ink:#2d2a28;--mute:#7a716b;--line:#e4daf0;--accent:#7e4fb8;--accent-ink:#fff;--chip:#eee5f8;--chipink:#5b3590;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#1f1b1c;--card:#2a2526;--ink:#f1e9e4;--mute:#a89d96;--line:#3d3536;--accent:#e07a9c;--accent-ink:#2a1019;--chip:#42272f;--chipink:#f2b6c9}}
-:root[data-theme="dark"]{color-scheme:dark;--bg:#1f1b1c;--card:#2a2526;--ink:#f1e9e4;--mute:#a89d96;--line:#3d3536;--accent:#e07a9c;--accent-ink:#2a1019;--chip:#42272f;--chipink:#f2b6c9}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#1c1824;--card:#272131;--ink:#f1e9e4;--mute:#a89d96;--line:#3a3248;--accent:#b58be6;--accent-ink:#1e1230;--chip:#3a2d4f;--chipink:#d9c3f5}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#1c1824;--card:#272131;--ink:#f1e9e4;--mute:#a89d96;--line:#3a3248;--accent:#b58be6;--accent-ink:#1e1230;--chip:#3a2d4f;--chipink:#d9c3f5}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -54,16 +59,42 @@ details summary{cursor:pointer;color:var(--mute)}
 .chk input{width:auto}
 .sync{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:0 0 16px;font-size:14px;color:var(--mute)}
 .sync button{padding:6px 12px;font-size:14px}
+.bartools{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 16px}
+.bartools .primary{margin:0;width:auto;padding:10px 18px}
+.seg{display:flex;gap:4px}
+.seg button{padding:7px 9px;line-height:0;border-radius:10px}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.seg svg{width:20px;height:20px;fill:currentColor}
+body.two main{max-width:960px}
+#list.cols2{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+#list.cols2>*{min-width:0;margin-bottom:0}
+#list.cols2 .empty{grid-column:1/-1}
+#list.cols2 .thumb{max-height:220px}
+@media (max-width:520px){#list.cols2{gap:10px}#list.cols2 .item{padding:10px}#list.cols2 .item h3{font-size:15px}#list.cols2 .foot{flex-wrap:wrap}}
+.fresh{animation:pop 2.4s ease-out}
+@keyframes pop{0%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 3px transparent}}
+#toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);opacity:0;pointer-events:none;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:15px;max-width:calc(100% - 32px);transition:opacity .25s,transform .25s;z-index:60;text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+.swrow{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px}
+.sw{width:34px;height:34px;border-radius:50%;padding:0;border:3px solid var(--card);box-shadow:0 0 0 1px var(--line)}
+.sw[aria-pressed="true"]{box-shadow:0 0 0 3px var(--ink)}
 </style>
 </head>
 <body>
 <main>
-  <h1>🧶 My Crochet Library</h1>
-  <p class="sub">Save patterns you love and find them again later.</p>
+  <h1>🧶 My Crafting Library</h1>
+  <p class="sub">Save the patterns, recipes, and projects you love and find them again later.</p>
   <div class="sync"><span id="syncMsg">Saved on this device only.</span><button id="syncBtn" type="button">Connect Google Drive</button></div>
+  <div class="bartools">
+    <button class="primary" id="addToggle" type="button" aria-expanded="false" aria-controls="addPanel">+ Add New</button>
+    <div class="seg" role="group" aria-label="Display layout">
+      <button id="lay1" type="button" aria-pressed="true" aria-label="Single column" title="Single column"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="7" rx="1.5"/><rect x="4" y="13" width="16" height="7" rx="1.5"/></svg></button>
+      <button id="lay2" type="button" aria-pressed="false" aria-label="Two columns" title="Two columns"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/></svg></button>
+    </div>
+  </div>
 
-  <section class="panel">
-    <label for="url">Pattern link</label>
+  <section class="panel" id="addPanel" hidden>
+    <label for="url">Link</label>
     <input id="url" type="url" inputmode="url" placeholder="Paste a link here" autocomplete="off">
     <label for="title">Name (optional)</label>
     <input id="title" type="text" placeholder="e.g. Granny square blanket">
@@ -74,7 +105,7 @@ details summary{cursor:pointer;color:var(--mute)}
       <select id="status"><option value="want">Want to make</option><option value="doing">In progress</option><option value="done">Finished</option></select></div>
     </div>
     <label for="notes">Notes (optional)</label>
-    <textarea id="notes" placeholder="Yarn, hook size, who it’s for…"></textarea>
+    <textarea id="notes" placeholder="Materials, sizes, who it’s for…"></textarea>
     <label for="photo">Photo (optional)</label>
     <input id="photo" type="file" accept="image/*">
     <div class="preview" id="prev" hidden><img id="prevImg" alt="Photo preview"><button class="link" id="prevX" type="button">Remove photo</button></div>
@@ -82,16 +113,21 @@ details summary{cursor:pointer;color:var(--mute)}
     <label class="chk"><input type="checkbox" id="auto" checked> Look for a preview image automatically</label>
     <p class="small">YouTube thumbnails come straight from the link. For other sites, the link is sent to microlink.io to find a preview image. Your own photo always replaces it.</p>
     <p class="err" id="err" role="alert"></p>
-    <button class="primary" id="add">Save pattern</button>
+    <button class="primary" id="add">Save to library</button>
   </section>
 
   <section class="panel">
-    <input id="q" type="search" placeholder="Search your patterns">
+    <input id="q" type="search" placeholder="Search your library">
     <div class="bar" id="statusBar"></div>
     <div class="bar" id="tagBar"></div>
   </section>
 
   <div id="list"></div>
+
+  <section class="panel">
+    <strong>Color scheme</strong>
+    <div class="swrow" id="swRow"></div>
+  </section>
 
   <section class="panel">
     <details>
@@ -104,11 +140,12 @@ details summary{cursor:pointer;color:var(--mute)}
   </section>
 </main>
 
-<div id="lb" hidden><img id="lbImg" alt="Pattern photo"></div>
+<div id="lb" hidden><img id="lbImg" alt="Photo"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 <script>
 (function(){
   var KEY="crochet-library-v1", items=[], fStatus="all", fTag="", memOnly=false;
-  var imgs={}, pending="", pickFor="", db=null;
+  var imgs={}, pending="", pickFor="", db=null, lastAdded="", layout=1;
   var LABEL={want:"Want to make",doing:"In progress",done:"Finished"};
   var $=function(id){return document.getElementById(id)};
 
@@ -227,11 +264,12 @@ details summary{cursor:pointer;color:var(--mute)}
     });
     var list=$("list"); list.textContent="";
     if(!shown.length){
-      list.appendChild(el("div","empty",items.length?"Nothing matches that search.":"No patterns yet. Paste your first link above."));
+      list.appendChild(el("div","empty",items.length?"Nothing matches that search.":"Nothing saved yet. Tap Add New to save your first link."));
       return;
     }
     shown.forEach(function(i){
       var card=el("article","panel item");
+      if(i.id===lastAdded) card.className+=" fresh";
       var src=imgs[i.id]||i.thumb;
       if(src){
         var pic=el("img","thumb"); pic.src=src; pic.alt=(i.title||host(i.url))+" photo";
@@ -267,13 +305,14 @@ details summary{cursor:pointer;color:var(--mute)}
       foot.appendChild(grp); foot.appendChild(del); card.appendChild(foot);
       list.appendChild(card);
     });
+    lastAdded="";
   }
 
   $("add").onclick=function(){
     var err=$("err"); err.textContent="";
     var u=normUrl($("url").value);
     if(!u){err.textContent="Please paste a valid web link."; return}
-    if(items.some(function(i){return i.url===u})){err.textContent="That pattern is already in your library."; return}
+    if(items.some(function(i){return i.url===u})){err.textContent="That link is already in your library."; return}
     var nid=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
     if(pending) setImg(nid,pending);
     items.unshift({id:nid,url:u,
@@ -282,8 +321,13 @@ details summary{cursor:pointer;color:var(--mute)}
     save();
     if(!pending) lookup(items[0],false);
     ["url","title","tags","notes"].forEach(function(id){$(id).value=""});
+    var nm=items[0].title||host(items[0].url);
     clearPending();
-    render();
+    fStatus="all"; fTag=""; $("q").value="";
+    lastAdded=nid; render();
+    openAdd(false);
+    toast("Added “"+nm+"” to your library ✓");
+    var fr=document.querySelector(".fresh"); if(fr) fr.scrollIntoView({block:"center",behavior:"smooth"});
   };
   $("url").addEventListener("keydown",function(e){if(e.key==="Enter")$("add").click()});
   $("q").addEventListener("input",render);
@@ -302,7 +346,7 @@ details summary{cursor:pointer;color:var(--mute)}
           tags:Array.isArray(i.tags)?i.tags.map(String):[],status:LABEL[i.status]?i.status:"want",
           notes:String(i.notes||""),added:+i.added||Date.now()});
       });
-      save(); render(); $("bmsg").textContent="Restored "+n+" new pattern"+(n===1?"":"s")+".";
+      save(); render(); $("bmsg").textContent="Restored "+n+" new item"+(n===1?"":"s")+".";
     }catch(e){$("bmsg").textContent="That doesn’t look like a valid backup."}
   };
 
@@ -447,8 +491,56 @@ details summary{cursor:pointer;color:var(--mute)}
   }
   $("syncBtn").onclick=function(){if(this.dataset.mode==="on") disconnect(); else connect(true)};
 
+  function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+  function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+  function openAdd(on){
+    var p=$("addPanel"), b=$("addToggle");
+    p.hidden=!on; b.setAttribute("aria-expanded",on?"true":"false");
+    b.textContent=on?"Close":"+ Add New";
+    if(on){p.scrollIntoView({block:"nearest",behavior:"smooth"}); $("url").focus()}
+  }
+  $("addToggle").onclick=function(){openAdd($("addPanel").hidden)};
+  var tt=null;
+  function toast(msg){var t=$("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(tt); tt=setTimeout(function(){t.classList.remove("show")},3500)}
+  function setLayout(n){
+    layout=n; $("list").className=n===2?"cols2":""; document.body.classList.toggle("two",n===2);
+    $("lay1").setAttribute("aria-pressed",n===1?"true":"false"); $("lay2").setAttribute("aria-pressed",n===2?"true":"false");
+    lsSet("crochet-layout",String(n));
+  }
+  $("lay1").onclick=function(){setLayout(1)}; $("lay2").onclick=function(){setLayout(2)};
+
+  var SCHEMES={
+    purple:{n:"Lavender",l:{bg:"#f7f3fb",card:"#ffffff",line:"#e4daf0",accent:"#7e4fb8",ai:"#ffffff",chip:"#eee5f8",ci:"#5b3590"},d:{bg:"#1c1824",card:"#272131",line:"#3a3248",accent:"#b58be6",ai:"#1e1230",chip:"#3a2d4f",ci:"#d9c3f5"}},
+    rose:{n:"Rose",l:{bg:"#fbf6f1",card:"#ffffff",line:"#eadfd5",accent:"#c2587a",ai:"#ffffff",chip:"#f6e6ec",ci:"#8e3454"},d:{bg:"#1f1b1c",card:"#2a2526",line:"#3d3536",accent:"#e07a9c",ai:"#2a1019",chip:"#42272f",ci:"#f2b6c9"}},
+    sage:{n:"Sage",l:{bg:"#f3f8f6",card:"#ffffff",line:"#d8e8e2",accent:"#2f8f83",ai:"#ffffff",chip:"#dff1ed",ci:"#1d6158"},d:{bg:"#172120",card:"#212c2b",line:"#33433f",accent:"#5cc2b3",ai:"#0b2420",chip:"#263d39",ci:"#a6e3da"}},
+    ocean:{n:"Ocean",l:{bg:"#f3f7fc",card:"#ffffff",line:"#d9e4f2",accent:"#2f6fcb",ai:"#ffffff",chip:"#e2ecfa",ci:"#1f4a8f"},d:{bg:"#161c26",card:"#212a37",line:"#33415a",accent:"#6fa4f0",ai:"#0b1a30",chip:"#243653",ci:"#b5d0f8"}}
+  };
+  var scheme="purple";
+  function applyScheme(){
+    var dark=false; try{dark=matchMedia("(prefers-color-scheme: dark)").matches}catch(e){}
+    var c=SCHEMES[scheme][dark?"d":"l"], s=document.documentElement.style;
+    s.setProperty("--bg",c.bg); s.setProperty("--card",c.card); s.setProperty("--line",c.line);
+    s.setProperty("--accent",c.accent); s.setProperty("--accent-ink",c.ai); s.setProperty("--chip",c.chip); s.setProperty("--chipink",c.ci);
+    var m=document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute("content",c.bg);
+    var b=document.querySelectorAll(".sw");
+    for(var k=0;k<b.length;k++) b[k].setAttribute("aria-pressed",b[k].dataset.s===scheme?"true":"false");
+  }
+  function buildSwatches(){
+    var row=$("swRow"); row.textContent="";
+    Object.keys(SCHEMES).forEach(function(k){
+      var b=el("button","sw"); b.type="button"; b.dataset.s=k; b.title=SCHEMES[k].n;
+      b.setAttribute("aria-label",SCHEMES[k].n+" color scheme"); b.style.background=SCHEMES[k].l.accent;
+      b.onclick=function(){scheme=k; lsSet("crochet-scheme",k); applyScheme()};
+      row.appendChild(b);
+    });
+  }
+  try{matchMedia("(prefers-color-scheme: dark)").addEventListener("change",applyScheme)}catch(e){}
+
   try{gone=JSON.parse(localStorage.getItem("crochet-gone")||"{}")||{}}catch(e){gone={}}
   load(); resnap(); render();
+  var sv=lsGet("crochet-scheme"); if(sv&&SCHEMES[sv]) scheme=sv;
+  buildSwatches(); applyScheme();
+  setLayout(lsGet("crochet-layout")==="2"?2:1);
   openDB(function(){
     render();
     var was=false; try{was=localStorage.getItem("crochet-drive")==="1"}catch(e){}
